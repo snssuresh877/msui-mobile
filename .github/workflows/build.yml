@@ -57,7 +57,7 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android
-        run: gradle assembleDebug testDebugUnitTest --no-daemon
+        run: gradle assembleDebug testDebugUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" -Dorg.gradle.parallel=true
 
       - name: Upload ARM64 Debug APK
         uses: actions/upload-artifact@v4
