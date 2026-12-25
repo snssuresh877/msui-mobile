@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "theme": {
+    "mode": "amoled",
+    "background": "#000000",
+    "text": "#FFFFFF",
+    "secondary_text": "#8E8E93",
+    "accent": "#A78BFA",
+    "high_contrast": false
+  },
+  "typography": {
+    "font_family": "sans",
+    "base_text_sp": 16.0,
+    "favourite_text_sp": 24.0,
+    "line_spacing": 1.25,
+    "app_spacing_dp": 14.0
+  },
+  "home": {
+    "layout": "text_only",
+    "show_clock": true,
+    "show_date": true,
+    "show_greeting": true,
+    "show_search_button": true,
+    "show_drawer_hint": true,
+    "use_24_hour_clock": true,
+    "max_favourites": 12
+  },
+  "apps": {
+    "show_icons": false,
+    "sort": "alphabetical",
+    "show_recent_apps": true,
+    "show_recent_searches": true,
+    "show_alphabet_rail": true,
+    "show_favourite_indicator": true,
+    "auto_open_keyboard": false
+  },
+  "gestures": {
+    "swipe_up": "open_drawer",
+    "swipe_down": "expand_notifications",
+    "swipe_left": "open_wellbeing",
+    "swipe_right": "open_search",
+    "double_tap": "lock_screen"
+  },
+  "focus": {
+    "enabled": false,
+    "daily_goal_minutes": 120,
+    "reminder_interval_minutes": 30,
+    "hide_distracting_apps": true,
+    "distracting_packages": [],
+    "schedules": []
+  },
+  "user_name": "",
+  "reduced_motion": false
+}

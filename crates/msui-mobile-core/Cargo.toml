@@ -1,0 +1,13 @@
+[package]
+name = "msui-mobile-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Portable pure-Rust core logic for MSUI Mobile Android launcher"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

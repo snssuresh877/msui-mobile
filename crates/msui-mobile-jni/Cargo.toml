@@ -1,0 +1,18 @@
+[package]
+name = "msui-mobile-jni"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Thin JNI cdylib boundary bridging Kotlin/Android to msui-mobile-core"
+
+[lib]
+name = "msui_mobile_jni"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni.workspace = true
+msui-mobile-core = { path = "../msui-mobile-core" }
+serde.workspace = true
+serde_json.workspace = true
