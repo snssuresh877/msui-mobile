@@ -346,3 +346,45 @@ fn icon_shape_and_pack_config_roundtrip() {
     assert_eq!(parsed.apps.icon_shape, IconShape::Squircle);
     assert_eq!(parsed.apps.icon_pack_package, "com.example.iconpack");
 }
+
+#[test]
+fn label_matches_always_outrank_package_name_hits() {
+    let apps = vec![
+        AppEntry {
+            package_name: "com.kunzisoft.keepass.free".into(),
+            activity_name: ".Main".into(),
+            label: "KeePassDX".into(),
+            last_used_ms: 9999,
+            launch_count: 50,
+            enabled: true,
+            user_serial: 0,
+        },
+        AppEntry {
+            package_name: "com.grofers.customerapp".into(),
+            activity_name: ".Main".into(),
+            label: "Blinkit".into(),
+            last_used_ms: 9999,
+            launch_count: 50,
+            enabled: true,
+            user_serial: 0,
+        },
+        AppEntry {
+            package_name: "org.mozilla.firefox".into(),
+            activity_name: ".App".into(),
+            label: "Firefox".into(),
+            last_used_ms: 1000,
+            launch_count: 5,
+            enabled: true,
+            user_serial: 0,
+        },
+    ];
+
+    let fr = search_apps(&apps, "fr", &HashSet::new(), &HashSet::new(), &HashMap::new(), false, 10);
+    assert_eq!(fr.len(), 1);
+    assert_eq!(fr[0].app.package_name, "org.mozilla.firefox");
+
+    // 3+ char exact package substring still finds KeePassDX when user searches "keepass"
+    let free = search_apps(&apps, "free", &HashSet::new(), &HashSet::new(), &HashMap::new(), false, 10);
+    assert_eq!(free.len(), 1);
+    assert_eq!(free[0].app.package_name, "com.kunzisoft.keepass.free");
+}

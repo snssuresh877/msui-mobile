@@ -89,7 +89,7 @@ fun LauncherRoot(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .systemBarsPadding()
-                    .padding(top = 68.dp, bottom = 56.dp),
+                    .padding(top = 112.dp, bottom = 72.dp),
             )
         }
 

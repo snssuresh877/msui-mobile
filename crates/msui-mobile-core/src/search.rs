@@ -189,7 +189,8 @@ pub fn search_apps(
             (0, Vec::new())
         } else {
             let label_match = fuzzy_match(&norm_query, &norm_label)
-                .or_else(|| fuzzy_match(&compact_query, &norm_label));
+                .or_else(|| fuzzy_match(&compact_query, &norm_label))
+                .map(|(s, idx)| (s + 200, idx));
 
             let acr = acronym(&norm_label);
             let acr_match = if compact_query.len() >= 2 && acr.starts_with(&compact_query) {
@@ -198,8 +199,14 @@ pub fn search_apps(
                 None
             };
 
-            let pkg_match = fuzzy_match(&compact_query, &norm_pkg)
-                .map(|(s, _)| ((s / 2).max(1), Vec::new()));
+            // Package-name fallback requires 3+ chars and an exact substring match,
+            // and is capped strictly below every visible label match (<= 90).
+            let pkg_match = if compact_query.len() >= 3 && norm_pkg.contains(&compact_query) {
+                fuzzy_match(&compact_query, &norm_pkg)
+                    .map(|(s, _)| ((s / 12).clamp(1, 90), Vec::new()))
+            } else {
+                None
+            };
 
             match best_match(label_match, acr_match, pkg_match) {
                 Some(m) => m,

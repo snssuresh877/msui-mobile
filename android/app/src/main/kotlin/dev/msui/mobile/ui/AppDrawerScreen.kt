@@ -272,7 +272,11 @@ fun AppDrawerScreen(
                 SortMode.MOST_USED -> "Most used"
             }
             Text(
-                text = if (isSearching) "$totalCount match(es)" else "$totalCount apps · $sortLabel",
+                text = when {
+                    isSearching && totalCount == 1 -> "1 match"
+                    isSearching -> "$totalCount matches"
+                    else -> "$totalCount apps · $sortLabel"
+                },
                 color = tokens.textSecondary,
                 fontSize = 12.sp,
             )
@@ -322,7 +326,14 @@ fun AppDrawerScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                Text(
+                    text = "RECENT",
+                    color = tokens.textSecondary,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.sp,
+                )
                 state.recentApps.take(4).forEach { recent ->
                     Text(
                         text = recent.label,

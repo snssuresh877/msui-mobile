@@ -33,10 +33,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -96,13 +100,46 @@ fun HomeScreen(
         }
     }
 
+    val favScrollState = rememberScrollState()
     var dragX by remember { mutableFloatStateOf(0f) }
     var dragY by remember { mutableFloatStateOf(0f) }
+    var unconsumedY by remember { mutableFloatStateOf(0f) }
+
+    val nestedGestureConnection = remember(gestures, thresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    unconsumedY += available.y
+                    if (unconsumedY <= -thresholdPx) {
+                        unconsumedY = 0f
+                        onGestureAction(gestures.swipeUp)
+                    } else if (unconsumedY >= thresholdPx) {
+                        unconsumedY = 0f
+                        onGestureAction(gestures.swipeDown)
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(
+                consumed: androidx.compose.ui.unit.Velocity,
+                available: androidx.compose.ui.unit.Velocity,
+            ): androidx.compose.ui.unit.Velocity {
+                unconsumedY = 0f
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .systemBarsPadding()
+            .nestedScroll(nestedGestureConnection)
             .pointerInput(gestures.doubleTap) {
                 detectTapGestures(
                     onDoubleTap = { onGestureAction(gestures.doubleTap) },
@@ -204,7 +241,7 @@ fun HomeScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(favScrollState),
             horizontalAlignment = alignment,
             verticalArrangement = Arrangement.spacedBy(tokens.appSpacing),
         ) {
@@ -215,10 +252,18 @@ fun HomeScreen(
                     fontSize = tokens.baseTextSize,
                 )
                 Text(
-                    text = "Open Apps and swipe right or long-press to pin your essentials here.",
+                    text = "Swipe up or tap here to pin your essential apps.",
                     color = tokens.textSecondary,
                     fontSize = 13.sp,
                     modifier = Modifier.clickable(role = Role.Button, onClick = onOpenDrawer),
+                )
+                Text(
+                    text = "Open apps",
+                    color = tokens.accent,
+                    fontSize = 15.sp,
+                    modifier = Modifier
+                        .clickable(role = Role.Button, onClick = onOpenDrawer)
+                        .padding(vertical = 8.dp),
                 )
             } else {
                 state.favouriteApps.forEach { app ->
