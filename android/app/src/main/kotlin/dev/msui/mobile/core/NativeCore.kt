@@ -81,4 +81,6 @@ object NativeCore {
         query: String,
         maxItems: Int,
     ): String
+
+    @JvmStatic external fun evaluateMath(expression: String): String
 }

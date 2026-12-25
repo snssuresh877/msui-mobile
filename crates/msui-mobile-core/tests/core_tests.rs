@@ -10,6 +10,7 @@ fn sample_apps() -> Vec<AppEntry> {
             last_used_ms: 1000,
             launch_count: 15,
             enabled: true,
+            user_serial: 0,
         },
         AppEntry {
             package_name: "org.mozilla.firefox".into(),
@@ -18,6 +19,7 @@ fn sample_apps() -> Vec<AppEntry> {
             last_used_ms: 5000,
             launch_count: 42,
             enabled: true,
+            user_serial: 0,
         },
         AppEntry {
             package_name: "com.samsung.android.dialer".into(),
@@ -26,6 +28,7 @@ fn sample_apps() -> Vec<AppEntry> {
             last_used_ms: 4000,
             launch_count: 60,
             enabled: true,
+            user_serial: 0,
         },
         AppEntry {
             package_name: "com.example.cafe".into(),
@@ -34,6 +37,7 @@ fn sample_apps() -> Vec<AppEntry> {
             last_used_ms: 2000,
             launch_count: 8,
             enabled: true,
+            user_serial: 0,
         },
         AppEntry {
             package_name: "com.example.social".into(),
@@ -42,6 +46,7 @@ fn sample_apps() -> Vec<AppEntry> {
             last_used_ms: 6000,
             launch_count: 90,
             enabled: true,
+            user_serial: 0,
         },
         AppEntry {
             package_name: "com.example.disabled".into(),
@@ -50,6 +55,7 @@ fn sample_apps() -> Vec<AppEntry> {
             last_used_ms: 0,
             launch_count: 0,
             enabled: false,
+            user_serial: 0,
         },
         AppEntry {
             package_name: "com.example.num".into(),
@@ -58,6 +64,7 @@ fn sample_apps() -> Vec<AppEntry> {
             last_used_ms: 3000,
             launch_count: 20,
             enabled: true,
+            user_serial: 0,
         },
     ]
 }
@@ -309,4 +316,33 @@ fn greeting_formats_calmly_by_hour() {
     assert_eq!(format_greeting(14, "Suresh"), "Good afternoon, Suresh");
     assert_eq!(format_greeting(19, "  "), "Good evening");
     assert_eq!(format_greeting(23, "Alex"), "Quiet hours, Alex");
+}
+
+#[test]
+fn math_evaluator_handles_arithmetic_and_rejects_noise() {
+    assert_eq!(evaluate_math("12 + 30"), Some("42".into()));
+    assert_eq!(evaluate_math("(10 + 5) * 2 - 4"), Some("26".into()));
+    assert_eq!(evaluate_math("7 / 2"), Some("3.5".into()));
+    assert_eq!(evaluate_math("9 × 9"), Some("81".into()));
+    assert_eq!(evaluate_math("10 ÷ 0"), None);
+    assert_eq!(evaluate_math("2026"), None);
+    assert_eq!(evaluate_math("firefox"), None);
+    assert_eq!(evaluate_math("2 +"), None);
+}
+
+#[test]
+fn icon_shape_and_pack_config_roundtrip() {
+    let raw = r##"{
+      "apps": {
+        "show_icons": true,
+        "icon_shape": "squircle",
+        "icon_pack_package": "com.example.iconpack"
+      }
+    }"##;
+    let res = parse_and_validate_config(raw);
+    assert!(res.valid, "errors: {:?}", res.errors);
+    let parsed: LauncherConfig = serde_json::from_str(res.normalized_json.as_deref().unwrap()).unwrap();
+    assert!(parsed.apps.show_icons);
+    assert_eq!(parsed.apps.icon_shape, IconShape::Squircle);
+    assert_eq!(parsed.apps.icon_pack_package, "com.example.iconpack");
 }

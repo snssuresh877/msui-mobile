@@ -2,7 +2,8 @@ package dev.msui.mobile.ui
 
 import android.app.Application
 import android.content.Context
-import android.graphics.drawable.Drawable
+import android.content.pm.ShortcutInfo
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.msui.mobile.MsuiApplication
@@ -17,6 +18,7 @@ import dev.msui.mobile.core.NativeCore
 import dev.msui.mobile.core.SearchResult
 import dev.msui.mobile.core.ThemeMode
 import dev.msui.mobile.core.UsageSummary
+import dev.msui.mobile.data.IconPackInfo
 import dev.msui.mobile.data.LauncherPersistedState
 import dev.msui.mobile.system.SystemActions
 import dev.msui.mobile.ui.theme.presetThemeConfig
@@ -49,8 +51,11 @@ data class LauncherUiState(
     val alphabetIndex: List<IndexEntry> = emptyList(),
     val searchQuery: String = "",
     val searchResults: List<SearchResult> = emptyList(),
+    val mathResult: String = "",
+    val drawerScrollTarget: Int? = null,
     val showHiddenInDrawer: Boolean = false,
     val autoFocusSearch: Boolean = false,
+    val availableIconPacks: List<IconPackInfo> = emptyList(),
     val clockText: String = "",
     val dateText: String = "",
     val greetingText: String = "",
@@ -228,19 +233,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun navigateTo(screen: LauncherScreen, focusSearch: Boolean = false) {
+    fun navigateTo(
+        screen: LauncherScreen,
+        focusSearch: Boolean = false,
+        drawerScrollTarget: Int? = null,
+    ) {
         _uiState.update {
             it.copy(
                 screen = screen,
                 autoFocusSearch = focusSearch,
+                drawerScrollTarget = if (screen == LauncherScreen.DRAWER) drawerScrollTarget else null,
                 searchQuery = if (screen == LauncherScreen.HOME) "" else it.searchQuery,
+                mathResult = if (screen == LauncherScreen.HOME) "" else it.mathResult,
             )
         }
         if (screen == LauncherScreen.WELLBEING) {
             refreshUsageStats()
         }
+        if (screen == LauncherScreen.SETTINGS) {
+            refreshIconPacks()
+        }
         if (screen == LauncherScreen.DRAWER && _uiState.value.searchQuery.isNotBlank()) {
             recomputeDerivedLists()
+        }
+    }
+
+    fun consumeDrawerScrollTarget() {
+        _uiState.update { it.copy(drawerScrollTarget = null) }
+    }
+
+    fun refreshIconPacks() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val packs = appRepo.discoverIconPacks()
+            _uiState.update { it.copy(availableIconPacks = packs) }
         }
     }
 
@@ -274,12 +299,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onSearchQueryChanged(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+        val math = runCatching { NativeCore.evaluateMath(query) }.getOrDefault("")
+        _uiState.update { it.copy(searchQuery = query, mathResult = math) }
         recomputeDerivedLists()
     }
 
     fun clearSearch() {
-        _uiState.update { it.copy(searchQuery = "", searchResults = emptyList()) }
+        _uiState.update { it.copy(searchQuery = "", searchResults = emptyList(), mathResult = "") }
+    }
+
+    fun searchWeb(query: String) {
+        if (!appRepo.searchWeb(query)) {
+            showStatus("No browser or search app available.")
+        } else {
+            submitSearchHistory(query)
+        }
     }
 
     fun submitSearchHistory(query: String) {
@@ -377,7 +411,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun getAppIcon(entry: AppEntry): Drawable? = appRepo.getIcon(entry)
+    fun getAppIconBitmap(entry: AppEntry): ImageBitmap? {
+        val appsCfg = _uiState.value.persisted.config.apps
+        return appRepo.getIconBitmap(
+            entry = entry,
+            iconPackPackage = appsCfg.iconPackPackage,
+            shape = appsCfg.iconShape,
+        )
+    }
+
+    fun getAppShortcuts(entry: AppEntry): List<ShortcutInfo> = appRepo.getAppShortcuts(entry)
+
+    fun launchShortcut(entry: AppEntry, shortcut: ShortcutInfo) {
+        if (!appRepo.launchShortcut(entry, shortcut)) {
+            showStatus("Unable to open shortcut.")
+        } else {
+            _uiState.update { it.copy(searchQuery = "", mathResult = "", screen = LauncherScreen.HOME) }
+        }
+    }
 
     fun isUserInstalled(packageName: String): Boolean = appRepo.isUserInstalled(packageName)
 

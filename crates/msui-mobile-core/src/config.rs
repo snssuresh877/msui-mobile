@@ -147,10 +147,22 @@ impl Default for HomeConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IconShape {
+    #[default]
+    Original,
+    Circle,
+    Rounded,
+    Squircle,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppsConfig {
     pub show_icons: bool,
+    pub icon_shape: IconShape,
+    pub icon_pack_package: String,
     pub sort: SortMode,
     pub show_recent_apps: bool,
     pub show_recent_searches: bool,
@@ -163,6 +175,8 @@ impl Default for AppsConfig {
     fn default() -> Self {
         Self {
             show_icons: false,
+            icon_shape: IconShape::Original,
+            icon_pack_package: String::new(),
             sort: SortMode::Alphabetical,
             show_recent_apps: true,
             show_recent_searches: true,

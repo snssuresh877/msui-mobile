@@ -17,13 +17,14 @@ pub mod config;
 pub mod favourites;
 pub mod greeting;
 pub mod index;
+pub mod math;
 pub mod search;
 pub mod wellbeing;
 
 pub use app::{AppEntry, AppFilterOptions, SortMode, filter_and_sort_apps};
 pub use config::{
     AppsConfig, ConfigError, ConfigValidationResult, FocusConfig, GestureAction, GesturesConfig,
-    HomeConfig, HomeLayout, LauncherConfig, ThemeConfig, ThemeMode, TypographyConfig,
+    HomeConfig, HomeLayout, IconShape, LauncherConfig, ThemeConfig, ThemeMode, TypographyConfig,
     merge_config_patch, parse_and_validate_config,
 };
 pub use favourites::{
@@ -31,6 +32,7 @@ pub use favourites::{
 };
 pub use greeting::format_greeting;
 pub use index::{AppSection, IndexEntry, build_alphabetical_index, group_by_initial};
+pub use math::evaluate_math;
 pub use search::{
     SearchResult, normalize_text, record_recent_search, search_apps,
 };

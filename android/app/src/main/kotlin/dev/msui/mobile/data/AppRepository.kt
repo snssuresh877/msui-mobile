@@ -1,45 +1,82 @@
 package dev.msui.mobile.data
 
-import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
-import android.content.pm.ResolveInfo
-import android.graphics.drawable.Drawable
+import android.content.pm.ShortcutInfo
+import android.net.Uri
 import android.os.Build
-import androidx.core.content.ContextCompat
+import android.os.Process
+import android.os.UserHandle
+import android.os.UserManager
+import android.util.DisplayMetrics
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import dev.msui.mobile.core.AppEntry
+import dev.msui.mobile.core.IconShape
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Discovers, caches, and launches installed applications via [PackageManager].
+ * Discovers, caches, and launches installed applications using [LauncherApps] + [UserManager].
  *
- * Uses event-driven package broadcasts (added/removed/changed/replaced) instead
- * of background polling. Icon drawables are loaded lazily and only if the user
- * enables optional icons in settings.
+ * Clean-room architecture:
+ * - Multi-profile aware (personal, Work Profile, Samsung Dual Messenger).
+ * - Event-driven via [LauncherApps.Callback] (zero polling timers or services).
+ * - Lazy icon loading into an [LruCache] with optional icon-pack + adaptive shaping.
+ * - App shortcut queries via [LauncherApps.getShortcuts] (active when default HOME launcher).
  */
 class AppRepository(private val context: Context) {
 
     private val packageManager: PackageManager = context.packageManager
+    private val launcherApps: LauncherApps = context.getSystemService(LauncherApps::class.java)
+    private val userManager: UserManager = context.getSystemService(UserManager::class.java)
+    val iconPackManager = IconPackManager(context)
+
     private val _apps = MutableStateFlow<List<AppEntry>>(emptyList())
     val apps: StateFlow<List<AppEntry>> = _apps.asStateFlow()
 
-    private val iconCache = ConcurrentHashMap<String, Drawable>()
-    private var receiverRegistered = false
+    private val iconCache = object : LruCache<String, ImageBitmap>(180) {}
+    private var lastIconStyleKey: String = ""
+    private var callbackRegistered = false
 
-    private val packageReceiver = object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context?, intent: Intent?) {
-            val changedPkg = intent?.data?.schemeSpecificPart
-            if (changedPkg != null) {
-                iconCache.keys.removeAll { it.startsWith("$changedPkg/") || it == changedPkg }
-            }
+    private val launcherCallback = object : LauncherApps.Callback() {
+        override fun onPackageRemoved(packageName: String?, user: UserHandle?) {
+            evictPackageIcons(packageName)
+            onPackagesChanged?.invoke()
+        }
+
+        override fun onPackageAdded(packageName: String?, user: UserHandle?) {
+            evictPackageIcons(packageName)
+            onPackagesChanged?.invoke()
+        }
+
+        override fun onPackageChanged(packageName: String?, user: UserHandle?) {
+            evictPackageIcons(packageName)
+            onPackagesChanged?.invoke()
+        }
+
+        override fun onPackagesAvailable(
+            packageNames: Array<out String>?,
+            user: UserHandle?,
+            replacing: Boolean,
+        ) {
+            packageNames?.forEach(::evictPackageIcons)
+            onPackagesChanged?.invoke()
+        }
+
+        override fun onPackagesUnavailable(
+            packageNames: Array<out String>?,
+            user: UserHandle?,
+            replacing: Boolean,
+        ) {
+            packageNames?.forEach(::evictPackageIcons)
             onPackagesChanged?.invoke()
         }
     }
@@ -47,89 +84,92 @@ class AppRepository(private val context: Context) {
     var onPackagesChanged: (() -> Unit)? = null
 
     fun registerPackageReceiver() {
-        if (receiverRegistered) return
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addAction(Intent.ACTION_PACKAGE_CHANGED)
-            addAction(Intent.ACTION_PACKAGE_REPLACED)
-            addDataScheme("package")
+        if (callbackRegistered) return
+        runCatching {
+            launcherApps.registerCallback(launcherCallback)
+            callbackRegistered = true
         }
-        ContextCompat.registerReceiver(
-            context,
-            packageReceiver,
-            filter,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        receiverRegistered = true
     }
 
     fun unregisterPackageReceiver() {
-        if (!receiverRegistered) return
-        runCatching { context.unregisterReceiver(packageReceiver) }
-        receiverRegistered = false
+        if (!callbackRegistered) return
+        runCatching { launcherApps.unregisterCallback(launcherCallback) }
+        callbackRegistered = false
+    }
+
+    private fun evictPackageIcons(packageName: String?) {
+        if (packageName == null) return
+        val keys = iconCache.snapshot().keys
+        for (key in keys) {
+            if (key.startsWith("$packageName/") || key.startsWith("$packageName@")) {
+                iconCache.remove(key)
+            }
+        }
+    }
+
+    private fun userHandleFor(serial: Long): UserHandle {
+        return if (serial == 0L) {
+            Process.myUserHandle()
+        } else {
+            userManager.getUserForSerialNumber(serial) ?: Process.myUserHandle()
+        }
     }
 
     suspend fun refreshCatalog(
         launchCounts: Map<String, Int>,
         lastUsedTimestamps: Map<String, Long>,
     ): List<AppEntry> = withContext(Dispatchers.IO) {
-        val intent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
-        }
-        val resolved: List<ResolveInfo> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.queryIntentActivities(
-                intent,
-                PackageManager.ResolveInfoFlags.of(0L),
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.queryIntentActivities(intent, 0)
-        }
-
         val selfPackage = context.packageName
-        val discovered = resolved
-            .mapNotNull { info ->
-                val activityInfo = info.activityInfo ?: return@mapNotNull null
-                val pkg = activityInfo.packageName ?: return@mapNotNull null
-                if (pkg == selfPackage) return@mapNotNull null
-                val activityName = activityInfo.name.orEmpty()
-                val label = info.loadLabel(packageManager)?.toString()?.trim().orEmpty()
-                    .ifEmpty { pkg }
-                val enabled = activityInfo.enabled && activityInfo.applicationInfo.enabled
-                AppEntry(
-                    packageName = pkg,
-                    activityName = activityName,
-                    label = label,
-                    lastUsedMs = lastUsedTimestamps[pkg] ?: 0L,
-                    launchCount = launchCounts[pkg] ?: 0,
-                    enabled = enabled,
+        val profiles = runCatching { userManager.userProfiles }.getOrDefault(listOf(Process.myUserHandle()))
+        val discovered = ArrayList<AppEntry>()
+
+        for (profile in profiles) {
+            val serial = if (profile == Process.myUserHandle()) {
+                0L
+            } else {
+                userManager.getSerialNumberForUser(profile)
+            }
+            val activities = runCatching { launcherApps.getActivityList(null, profile) }
+                .getOrDefault(emptyList())
+
+            for (info in activities) {
+                val component = info.componentName ?: continue
+                val pkg = component.packageName
+                if (pkg == selfPackage) continue
+                val label = info.label?.toString()?.trim().orEmpty().ifEmpty { pkg }
+                val enabled = info.applicationInfo?.enabled ?: true
+                discovered.add(
+                    AppEntry(
+                        packageName = pkg,
+                        activityName = component.className,
+                        label = label,
+                        lastUsedMs = lastUsedTimestamps[pkg] ?: 0L,
+                        launchCount = launchCounts[pkg] ?: 0,
+                        enabled = enabled,
+                        userSerial = serial,
+                    ),
                 )
             }
-            .distinctBy { it.instanceKey }
+        }
 
-        _apps.value = discovered
-        discovered
+        val unique = discovered.distinctBy { it.instanceKey }
+        _apps.value = unique
+        unique
     }
 
     /**
-     * Launches an app by explicit component when available, falling back to the
-     * package launch intent so missing or renamed activities fail gracefully.
+     * Launches an activity in its owning [UserHandle] (supporting Work/Dual Messenger profiles),
+     * falling back to standard package launch intent if unavailable.
      */
     fun launchApp(entry: AppEntry): Boolean {
-        val componentIntent = if (entry.activityName.isNotEmpty()) {
-            Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                component = ComponentName(entry.packageName, entry.activityName)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-            }
-        } else {
-            null
-        }
-
-        if (componentIntent != null) {
+        if (entry.activityName.isNotEmpty()) {
             val started = runCatching {
-                context.startActivity(componentIntent)
+                launcherApps.startMainActivity(
+                    ComponentName(entry.packageName, entry.activityName),
+                    userHandleFor(entry.userSerial),
+                    null,
+                    null,
+                )
                 true
             }.getOrDefault(false)
             if (started) return true
@@ -143,16 +183,90 @@ class AppRepository(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    fun getIcon(entry: AppEntry): Drawable? {
-        return iconCache[entry.instanceKey] ?: runCatching {
-            val drawable = if (entry.activityName.isNotEmpty()) {
-                packageManager.getActivityIcon(ComponentName(entry.packageName, entry.activityName))
-            } else {
-                packageManager.getApplicationIcon(entry.packageName)
-            }
-            iconCache[entry.instanceKey] = drawable
-            drawable
-        }.getOrNull()
+    fun getIconBitmap(
+        entry: AppEntry,
+        iconPackPackage: String,
+        shape: IconShape,
+        sizePx: Int = 96,
+    ): ImageBitmap? {
+        val styleKey = "$iconPackPackage|${shape.name}"
+        if (styleKey != lastIconStyleKey) {
+            iconCache.evictAll()
+            lastIconStyleKey = styleKey
+        }
+
+        iconCache.get(entry.instanceKey)?.let { return it }
+
+        val bitmap = runCatching {
+            val component = ComponentName(entry.packageName, entry.activityName)
+            val user = userHandleFor(entry.userSerial)
+            val activityInfo = launcherApps.getActivityList(entry.packageName, user)
+                .firstOrNull { it.componentName.className == entry.activityName }
+            val drawable = activityInfo?.getBadgedIcon(DisplayMetrics.DENSITY_XXXHIGH)
+                ?: packageManager.getApplicationIcon(entry.packageName)
+
+            iconPackManager.renderIconBitmap(
+                originalDrawable = drawable,
+                component = component,
+                iconPackPackage = iconPackPackage,
+                shape = shape,
+                sizePx = sizePx,
+            ).asImageBitmap()
+        }.getOrNull() ?: return null
+
+        iconCache.put(entry.instanceKey, bitmap)
+        return bitmap
+    }
+
+    fun getAppShortcuts(entry: AppEntry): List<ShortcutInfo> {
+        if (!launcherApps.hasShortcutHostPermission()) return emptyList()
+        val query = LauncherApps.ShortcutQuery().apply {
+            setPackage(entry.packageName)
+            setQueryFlags(
+                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED,
+            )
+        }
+        return runCatching {
+            launcherApps.getShortcuts(query, userHandleFor(entry.userSerial)).orEmpty()
+                .sortedBy { it.rank }
+                .take(5)
+        }.getOrDefault(emptyList())
+    }
+
+    fun launchShortcut(entry: AppEntry, shortcut: ShortcutInfo): Boolean {
+        return runCatching {
+            launcherApps.startShortcut(
+                shortcut.`package`,
+                shortcut.id,
+                null,
+                null,
+                userHandleFor(entry.userSerial),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    fun discoverIconPacks(): List<IconPackInfo> = iconPackManager.discoverIconPacks()
+
+    fun searchWeb(query: String): Boolean {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return false
+        val webIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+            putExtra(android.app.SearchManager.QUERY, trimmed)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(webIntent); true }.getOrDefault(false)) {
+            return true
+        }
+        val browserFallback = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://duckduckgo.com/?q=${Uri.encode(trimmed)}"),
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(browserFallback); true }.getOrDefault(false)
     }
 
     fun isUserInstalled(packageName: String): Boolean {

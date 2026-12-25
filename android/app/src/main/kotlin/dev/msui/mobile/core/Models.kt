@@ -11,9 +11,13 @@ data class AppEntry(
     @SerialName("last_used_ms") val lastUsedMs: Long = 0L,
     @SerialName("launch_count") val launchCount: Int = 0,
     val enabled: Boolean = true,
+    @SerialName("user_serial") val userSerial: Long = 0L,
 ) {
     val instanceKey: String
-        get() = if (activityName.isEmpty()) packageName else "$packageName/$activityName"
+        get() {
+            val base = if (activityName.isEmpty()) packageName else "$packageName/$activityName"
+            return if (userSerial == 0L) base else "$base@$userSerial"
+        }
 }
 
 @Serializable
@@ -94,8 +98,18 @@ data class HomeConfig(
 )
 
 @Serializable
+enum class IconShape {
+    @SerialName("original") ORIGINAL,
+    @SerialName("circle") CIRCLE,
+    @SerialName("rounded") ROUNDED,
+    @SerialName("squircle") SQUIRCLE,
+}
+
+@Serializable
 data class AppsConfig(
     @SerialName("show_icons") val showIcons: Boolean = false,
+    @SerialName("icon_shape") val iconShape: IconShape = IconShape.ORIGINAL,
+    @SerialName("icon_pack_package") val iconPackPackage: String = "",
     val sort: SortMode = SortMode.ALPHABETICAL,
     @SerialName("show_recent_apps") val showRecentApps: Boolean = true,
     @SerialName("show_recent_searches") val showRecentSearches: Boolean = true,

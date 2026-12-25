@@ -1,5 +1,6 @@
 package dev.msui.mobile.ui.components
 
+import android.content.pm.ShortcutInfo
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -28,11 +29,13 @@ import dev.msui.mobile.ui.theme.LocalMsuiTokens
 @Composable
 fun AppActionDialog(
     app: AppEntry,
+    shortcuts: List<ShortcutInfo>,
     isFavourite: Boolean,
     isHidden: Boolean,
     isUserInstalled: Boolean,
     onDismiss: () -> Unit,
     onLaunch: () -> Unit,
+    onLaunchShortcut: (ShortcutInfo) -> Unit,
     onToggleFavourite: () -> Unit,
     onRename: (String) -> Unit,
     onToggleHidden: () -> Unit,
@@ -40,8 +43,8 @@ fun AppActionDialog(
     onUninstall: () -> Unit,
 ) {
     val tokens = LocalMsuiTokens.current
-    var renaming by remember(app.packageName) { mutableStateOf(false) }
-    var renameText by remember(app.packageName, app.label) { mutableStateOf(app.label) }
+    var renaming by remember(app.instanceKey) { mutableStateOf(false) }
+    var renameText by remember(app.instanceKey, app.label) { mutableStateOf(app.label) }
 
     if (renaming) {
         AlertDialog(
@@ -91,11 +94,35 @@ fun AppActionDialog(
         title = {
             Column {
                 Text(app.label, color = tokens.textPrimary, fontSize = 20.sp)
-                Text(app.packageName, color = tokens.textSecondary, fontSize = 12.sp)
+                Text(
+                    if (app.userSerial != 0L) "${app.packageName} · profile ${app.userSerial}" else app.packageName,
+                    color = tokens.textSecondary,
+                    fontSize = 12.sp,
+                )
             }
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
+                if (shortcuts.isNotEmpty()) {
+                    Text(
+                        text = "SHORTCUTS",
+                        color = tokens.accent,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.2.sp,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                    shortcuts.forEach { shortcut ->
+                        val title = shortcut.shortLabel?.toString()
+                            ?: shortcut.longLabel?.toString()
+                            ?: shortcut.id
+                        ActionRow(title, isAccent = true) {
+                            onLaunchShortcut(shortcut)
+                            onDismiss()
+                        }
+                        HorizontalDivider(color = tokens.divider)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
                 ActionRow("Open") { onLaunch(); onDismiss() }
                 HorizontalDivider(color = tokens.divider)
                 ActionRow(if (isFavourite) "Remove from favourites" else "Add to favourites") {
@@ -120,7 +147,7 @@ fun AppActionDialog(
                 }
                 if (isUserInstalled) {
                     HorizontalDivider(color = tokens.divider)
-                    ActionRow("Uninstall", isDestructive = true) {
+                    ActionRow("Uninstall", isAccent = true) {
                         onUninstall()
                         onDismiss()
                     }
@@ -144,18 +171,18 @@ fun AppActionDialog(
 @Composable
 private fun ActionRow(
     label: String,
-    isDestructive: Boolean = false,
+    isAccent: Boolean = false,
     onClick: () -> Unit,
 ) {
     val tokens = LocalMsuiTokens.current
     Text(
         text = label,
-        color = if (isDestructive) tokens.accent else tokens.textPrimary,
+        color = if (isAccent) tokens.accent else tokens.textPrimary,
         fontSize = 16.sp,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
-            .padding(vertical = 13.dp),
+            .padding(vertical = 12.dp),
     )
 }

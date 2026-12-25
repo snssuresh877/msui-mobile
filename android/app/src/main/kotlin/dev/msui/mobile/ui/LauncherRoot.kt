@@ -50,7 +50,7 @@ fun LauncherRoot(
             ScreenSwitch(
                 state = state,
                 viewModel = viewModel,
-                onLongPressApp = { actionTarget = it },
+                onOpenAppActions = { actionTarget = it },
             )
         } else {
             AnimatedContent(
@@ -62,7 +62,7 @@ fun LauncherRoot(
                     screen = screen,
                     state = state,
                     viewModel = viewModel,
-                    onLongPressApp = { actionTarget = it },
+                    onOpenAppActions = { actionTarget = it },
                 )
             }
         }
@@ -77,13 +77,18 @@ fun LauncherRoot(
 
     val target = actionTarget
     if (target != null) {
+        val shortcuts = remember(target.instanceKey) {
+            viewModel.getAppShortcuts(target)
+        }
         AppActionDialog(
             app = target,
+            shortcuts = shortcuts,
             isFavourite = target.packageName in state.persisted.favourites,
             isHidden = target.packageName in state.persisted.hiddenPackages,
             isUserInstalled = viewModel.isUserInstalled(target.packageName),
             onDismiss = { actionTarget = null },
             onLaunch = { viewModel.launchApp(target) },
+            onLaunchShortcut = { shortcut -> viewModel.launchShortcut(target, shortcut) },
             onToggleFavourite = { viewModel.toggleFavourite(target.packageName) },
             onRename = { newName -> viewModel.renameApp(target.packageName, newName) },
             onToggleHidden = { viewModel.toggleHidden(target.packageName) },
@@ -97,13 +102,13 @@ fun LauncherRoot(
 private fun ScreenSwitch(
     state: LauncherUiState,
     viewModel: LauncherViewModel,
-    onLongPressApp: (AppEntry) -> Unit,
+    onOpenAppActions: (AppEntry) -> Unit,
 ) {
     ScreenContent(
         screen = state.screen,
         state = state,
         viewModel = viewModel,
-        onLongPressApp = onLongPressApp,
+        onOpenAppActions = onOpenAppActions,
     )
 }
 
@@ -112,15 +117,22 @@ private fun ScreenContent(
     screen: LauncherScreen,
     state: LauncherUiState,
     viewModel: LauncherViewModel,
-    onLongPressApp: (AppEntry) -> Unit,
+    onOpenAppActions: (AppEntry) -> Unit,
 ) {
     val context = LocalContext.current
     when (screen) {
         LauncherScreen.HOME -> HomeScreen(
             state = state,
-            getIcon = { viewModel.getAppIcon(it) },
+            getIconBitmap = { viewModel.getAppIconBitmap(it) },
             onLaunchApp = { viewModel.launchApp(it) },
-            onLongPressApp = onLongPressApp,
+            onOpenAppActions = onOpenAppActions,
+            onOpenDrawerAtIndex = { idx ->
+                viewModel.navigateTo(
+                    screen = LauncherScreen.DRAWER,
+                    focusSearch = false,
+                    drawerScrollTarget = idx,
+                )
+            },
             onOpenDrawer = { viewModel.navigateTo(LauncherScreen.DRAWER, focusSearch = false) },
             onOpenSearch = { viewModel.navigateTo(LauncherScreen.DRAWER, focusSearch = true) },
             onOpenSettings = { viewModel.navigateTo(LauncherScreen.SETTINGS) },
@@ -129,13 +141,16 @@ private fun ScreenContent(
         )
         LauncherScreen.DRAWER -> AppDrawerScreen(
             state = state,
-            getIcon = { viewModel.getAppIcon(it) },
+            getIconBitmap = { viewModel.getAppIconBitmap(it) },
             onQueryChange = viewModel::onSearchQueryChanged,
             onClearSearch = viewModel::clearSearch,
             onClearRecentSearches = viewModel::clearRecentSearches,
+            onSearchWeb = viewModel::searchWeb,
+            onConsumeScrollTarget = viewModel::consumeDrawerScrollTarget,
             onToggleShowHidden = viewModel::toggleShowHiddenInDrawer,
             onLaunchApp = { viewModel.launchApp(it) },
-            onLongPressApp = onLongPressApp,
+            onOpenAppActions = onOpenAppActions,
+            onNotify = viewModel::showStatus,
             onBack = { viewModel.navigateTo(LauncherScreen.HOME) },
         )
         LauncherScreen.SETTINGS -> SettingsScreen(

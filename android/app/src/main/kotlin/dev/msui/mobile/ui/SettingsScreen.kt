@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.msui.mobile.core.GestureAction
 import dev.msui.mobile.core.HomeLayout
+import dev.msui.mobile.core.IconShape
 import dev.msui.mobile.core.SortMode
 import dev.msui.mobile.core.ThemeMode
 import dev.msui.mobile.system.GestureEngine
@@ -209,7 +210,45 @@ fun SettingsScreen(
         ToggleRow("Show app icons (text-only off by default)", config.apps.showIcons) { v ->
             viewModel.updateConfig { it.copy(apps = it.apps.copy(showIcons = v)) }
         }
-        ToggleRow("Alphabet edge rail", config.apps.showAlphabetRail) { v ->
+        if (config.apps.showIcons) {
+            ChoiceRow(
+                options = listOf(
+                    IconShape.ORIGINAL to "Original",
+                    IconShape.CIRCLE to "Circle",
+                    IconShape.ROUNDED to "Rounded",
+                    IconShape.SQUIRCLE to "Squircle",
+                ),
+                selected = config.apps.iconShape,
+                onSelect = { shape ->
+                    viewModel.updateConfig { it.copy(apps = it.apps.copy(iconShape = shape)) }
+                },
+            )
+            if (state.availableIconPacks.isNotEmpty()) {
+                val packOptions = listOf("" to "System") + state.availableIconPacks.map { it.packageName to it.label }
+                packOptions.forEach { (pkg, label) ->
+                    val selected = config.apps.iconPackPackage == pkg
+                    Text(
+                        text = if (selected) "● $label" else "○ $label",
+                        color = if (selected) tokens.accent else tokens.textSecondary,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) {
+                                viewModel.updateConfig { it.copy(apps = it.apps.copy(iconPackPackage = pkg)) }
+                            }
+                            .padding(vertical = 5.dp),
+                    )
+                }
+            } else {
+                Text(
+                    text = "No third-party icon packs detected (supports ADW / Nova / Apex format).",
+                    color = tokens.textSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+            }
+        }
+        ToggleRow("Alphabet wave rail (Home & Drawer)", config.apps.showAlphabetRail) { v ->
             viewModel.updateConfig { it.copy(apps = it.apps.copy(showAlphabetRail = v)) }
         }
         ToggleRow("Recent apps row", config.apps.showRecentApps) { v ->

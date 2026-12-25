@@ -22,6 +22,9 @@ pub struct AppEntry {
     pub launch_count: u32,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    /// Android user profile serial number (0 = primary user; non-zero = work / Dual Messenger).
+    #[serde(default)]
+    pub user_serial: i64,
 }
 
 fn default_true() -> bool {
@@ -38,12 +41,17 @@ impl AppEntry {
             .unwrap_or(&self.label)
     }
 
-    /// Unique key distinguishing multiple launcher activities within one package.
+    /// Unique key distinguishing multiple launcher activities and work/clone profiles.
     pub fn instance_key(&self) -> String {
-        if self.activity_name.is_empty() {
+        let base = if self.activity_name.is_empty() {
             self.package_name.clone()
         } else {
             format!("{}/{}", self.package_name, self.activity_name)
+        };
+        if self.user_serial == 0 {
+            base
+        } else {
+            format!("{}@{}", base, self.user_serial)
         }
     }
 }
@@ -120,5 +128,6 @@ pub fn sort_apps(apps: &mut [AppEntry], mode: SortMode) {
         })
         .then_with(|| a.package_name.cmp(&b.package_name))
         .then_with(|| a.activity_name.cmp(&b.activity_name))
+        .then_with(|| a.user_serial.cmp(&b.user_serial))
     });
 }
