@@ -2,6 +2,7 @@ package dev.msui.mobile.data
 
 import dev.msui.mobile.core.AppEntry
 import dev.msui.mobile.core.AppFilterOptions
+import dev.msui.mobile.core.AppSection
 import dev.msui.mobile.core.IndexEntry
 import dev.msui.mobile.core.NativeCore
 import dev.msui.mobile.core.SearchResult
@@ -46,6 +47,12 @@ class LauncherRepository(
     fun buildAlphabeticalIndex(sortedApps: List<AppEntry>): List<IndexEntry> {
         val resultJson = NativeCore.buildAlphabeticalIndex(json.encodeToString(sortedApps))
         return runCatching { json.decodeFromString<List<IndexEntry>>(resultJson) }
+            .getOrDefault(emptyList())
+    }
+
+    fun groupByInitial(sortedApps: List<AppEntry>): List<AppSection> {
+        val resultJson = NativeCore.groupByInitial(json.encodeToString(sortedApps))
+        return runCatching { json.decodeFromString<List<AppSection>>(resultJson) }
             .getOrDefault(emptyList())
     }
 

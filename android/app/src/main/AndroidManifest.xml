@@ -65,6 +65,22 @@
             </intent-filter>
         </receiver>
 
+        <!--
+          Optional local-only Notification Listener for inline notification dots and
+          1-line previews under favourite apps. Inactive until explicitly enabled by the
+          user. MSUI declares NO INTERNET permission, so notification text cannot leave
+          this device. Nothing is stored to disk.
+        -->
+        <service
+            android:name=".system.MsuiNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
     </application>
 
 </manifest>

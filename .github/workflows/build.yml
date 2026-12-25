@@ -55,13 +55,20 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Build Debug APK
+      - name: Build Debug & R8 Release APKs
         working-directory: android
-        run: gradle assembleDebug testDebugUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" -Dorg.gradle.parallel=true
+        run: gradle assembleDebug assembleRelease testDebugUnitTest -PciSignRelease=true --no-daemon -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8" -Dorg.gradle.parallel=true
 
       - name: Upload ARM64 Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: msui-mobile-arm64-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+      - name: Upload ARM64 Release APK (R8 minified)
+        uses: actions/upload-artifact@v4
+        with:
+          name: msui-mobile-arm64-release
+          path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14

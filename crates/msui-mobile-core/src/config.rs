@@ -130,6 +130,9 @@ pub struct HomeConfig {
     pub show_drawer_hint: bool,
     pub use_24_hour_clock: bool,
     pub max_favourites: u32,
+    pub thumb_zone_align: bool,
+    pub show_notification_previews: bool,
+    pub oled_burnin_shift: bool,
 }
 
 impl Default for HomeConfig {
@@ -143,6 +146,9 @@ impl Default for HomeConfig {
             show_drawer_hint: true,
             use_24_hour_clock: true,
             max_favourites: 12,
+            thumb_zone_align: true,
+            show_notification_previews: true,
+            oled_burnin_shift: true,
         }
     }
 }
@@ -163,12 +169,15 @@ pub struct AppsConfig {
     pub show_icons: bool,
     pub icon_shape: IconShape,
     pub icon_pack_package: String,
+    pub monochrome_icons: bool,
     pub sort: SortMode,
     pub show_recent_apps: bool,
     pub show_recent_searches: bool,
     pub show_alphabet_rail: bool,
+    pub show_section_headers: bool,
     pub show_favourite_indicator: bool,
     pub auto_open_keyboard: bool,
+    pub auto_launch_single_match: bool,
 }
 
 impl Default for AppsConfig {
@@ -177,12 +186,15 @@ impl Default for AppsConfig {
             show_icons: false,
             icon_shape: IconShape::Original,
             icon_pack_package: String::new(),
+            monochrome_icons: false,
             sort: SortMode::Alphabetical,
             show_recent_apps: true,
             show_recent_searches: true,
             show_alphabet_rail: true,
+            show_section_headers: true,
             show_favourite_indicator: true,
             auto_open_keyboard: false,
+            auto_launch_single_match: false,
         }
     }
 }

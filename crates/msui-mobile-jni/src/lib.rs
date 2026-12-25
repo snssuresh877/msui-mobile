@@ -13,8 +13,9 @@ use jni::sys::{jboolean, jint, jlong};
 use msui_mobile_core::{
     AppEntry, AppFilterOptions, FocusSchedule, FocusSession, LauncherConfig, UsageRecord,
     aggregate_usage, build_alphabetical_index, evaluate_focus_state, evaluate_math,
-    filter_and_sort_apps, format_greeting, merge_config_patch, move_favourite, normalize_text,
-    parse_and_validate_config, record_recent_search, resolve_favourites, search_apps,
+    filter_and_sort_apps, format_greeting, group_by_initial, merge_config_patch, move_favourite,
+    normalize_text, parse_and_validate_config, record_recent_search, resolve_favourites,
+    search_apps,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -313,6 +314,21 @@ pub extern "system" fn Java_dev_msui_mobile_core_NativeCore_evaluateMath<'local>
         .with_env(|env| {
             let result = evaluate_math(&expression.to_string()).unwrap_or_default();
             to_jstring(env, result)
+        })
+        .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_msui_mobile_core_NativeCore_groupByInitial<'local>(
+    mut unowned_env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    apps_json: JString<'local>,
+) -> JString<'local> {
+    unowned_env
+        .with_env(|env| {
+            let apps: Vec<AppEntry> = parse_json_or_default(&apps_json.to_string());
+            let sections = group_by_initial(&apps);
+            to_jstring(env, serialize_json(&sections))
         })
         .resolve::<ThrowRuntimeExAndDefault>()
 }

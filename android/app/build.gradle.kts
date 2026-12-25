@@ -35,6 +35,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            // Allows sideloading/benchmarking R8 release APKs from CI before a dedicated
+            // release keystore is configured. Pass -PciSignRelease=true only for local testing.
+            if (project.findProperty("ciSignRelease") == "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 

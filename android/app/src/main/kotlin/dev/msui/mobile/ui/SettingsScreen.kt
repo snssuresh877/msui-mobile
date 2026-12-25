@@ -1,5 +1,7 @@
 package dev.msui.mobile.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -58,6 +60,18 @@ fun SettingsScreen(
 
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
+
+    val saveBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) viewModel.saveBackupToUri(uri)
+    }
+
+    val loadBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) viewModel.loadBackupFromUri(uri)
+    }
     var showResetConfirm by remember { mutableStateOf(false) }
     var nameDraft by remember(config.userName) { mutableStateOf(config.userName) }
 
@@ -186,6 +200,24 @@ fun SettingsScreen(
         ToggleRow("Show greeting", config.home.showGreeting) { v ->
             viewModel.updateConfig { it.copy(home = it.home.copy(showGreeting = v)) }
         }
+        ToggleRow("Thumb-zone favourites (lower-middle reach)", config.home.thumbZoneAlign) { v ->
+            viewModel.updateConfig { it.copy(home = it.home.copy(thumbZoneAlign = v)) }
+        }
+        ToggleRow("Subtle OLED clock drift (±2dp)", config.home.oledBurninShift) { v ->
+            viewModel.updateConfig { it.copy(home = it.home.copy(oledBurninShift = v)) }
+        }
+        ToggleRow("Inline notification previews", config.home.showNotificationPreviews) { v ->
+            viewModel.updateConfig { it.copy(home = it.home.copy(showNotificationPreviews = v)) }
+        }
+        SettingButton(
+            if (state.isNotificationAccessEnabled) {
+                "Notification access active (local-only, zero internet)"
+            } else {
+                "Enable local notification dots & previews (optional)"
+            },
+        ) {
+            SystemActions.openNotificationListenerSettings(context)
+        }
         OutlinedTextField(
             value = nameDraft,
             onValueChange = { nameDraft = it },
@@ -211,6 +243,9 @@ fun SettingsScreen(
             viewModel.updateConfig { it.copy(apps = it.apps.copy(showIcons = v)) }
         }
         if (config.apps.showIcons) {
+            ToggleRow("Monochrome icons (calm AMOLED tint)", config.apps.monochromeIcons) { v ->
+                viewModel.updateConfig { it.copy(apps = it.apps.copy(monochromeIcons = v)) }
+            }
             ChoiceRow(
                 options = listOf(
                     IconShape.ORIGINAL to "Original",
@@ -250,6 +285,12 @@ fun SettingsScreen(
         }
         ToggleRow("Alphabet wave rail (Home & Drawer)", config.apps.showAlphabetRail) { v ->
             viewModel.updateConfig { it.copy(apps = it.apps.copy(showAlphabetRail = v)) }
+        }
+        ToggleRow("A–Z section headers", config.apps.showSectionHeaders) { v ->
+            viewModel.updateConfig { it.copy(apps = it.apps.copy(showSectionHeaders = v)) }
+        }
+        ToggleRow("Auto-launch single search match", config.apps.autoLaunchSingleMatch) { v ->
+            viewModel.updateConfig { it.copy(apps = it.apps.copy(autoLaunchSingleMatch = v)) }
         }
         ToggleRow("Recent apps row", config.apps.showRecentApps) { v ->
             viewModel.updateConfig { it.copy(apps = it.apps.copy(showRecentApps = v)) }
@@ -309,7 +350,13 @@ fun SettingsScreen(
             viewModel.updateConfig { it.copy(gestures = it.gestures.copy(doubleTap = next)) }
         }
 
-        SectionHeader("Configuration JSON")
+        SectionHeader("Backup & Configuration")
+        SettingButton("Save full backup file (config, favourites, hidden, renames)") {
+            saveBackupLauncher.launch("msui-mobile-backup.json")
+        }
+        SettingButton("Restore backup or config file") {
+            loadBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }
         SettingButton("Export config JSON to clipboard") {
             scope.launch {
                 val exported = viewModel.exportConfigJson()

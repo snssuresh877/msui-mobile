@@ -32,6 +32,8 @@ object NativeCore {
 
     @JvmStatic external fun buildAlphabeticalIndex(appsJson: String): String
 
+    @JvmStatic external fun groupByInitial(appsJson: String): String
+
     @JvmStatic external fun resolveFavourites(
         appsJson: String,
         favouritesJson: String,

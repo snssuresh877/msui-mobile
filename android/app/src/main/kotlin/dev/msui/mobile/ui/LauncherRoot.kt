@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -21,7 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.msui.mobile.core.AppEntry
+import dev.msui.mobile.core.SortMode
 import dev.msui.mobile.system.SystemActions
+import dev.msui.mobile.ui.components.AlphabetEdgeRail
 import dev.msui.mobile.ui.components.AppActionDialog
 import dev.msui.mobile.ui.theme.LocalMsuiTokens
 
@@ -35,6 +38,13 @@ fun LauncherRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     var actionTarget by remember { mutableStateOf<AppEntry?>(null) }
 
+    val appsCfg = state.persisted.config.apps
+    val showPersistentRail = appsCfg.showAlphabetRail &&
+        appsCfg.sort == SortMode.ALPHABETICAL &&
+        state.alphabetIndex.isNotEmpty() &&
+        (state.screen == LauncherScreen.HOME ||
+            (state.screen == LauncherScreen.DRAWER && state.searchQuery.isBlank()))
+
     LaunchedEffect(state.statusMessage) {
         val message = state.statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
@@ -47,7 +57,8 @@ fun LauncherRoot(
             .background(tokens.background),
     ) {
         if (tokens.reducedMotion) {
-            ScreenSwitch(
+            ScreenContent(
+                screen = state.screen,
                 state = state,
                 viewModel = viewModel,
                 onOpenAppActions = { actionTarget = it },
@@ -65,6 +76,21 @@ fun LauncherRoot(
                     onOpenAppActions = { actionTarget = it },
                 )
             }
+        }
+
+        // Persistent A–Z wave rail anchored above Home and Drawer so scrubbing
+        // continues seamlessly from first touch on Home into the Drawer list.
+        if (showPersistentRail) {
+            AlphabetEdgeRail(
+                entries = state.alphabetIndex,
+                onSelectIndex = { targetAppIndex ->
+                    viewModel.scrubToDrawerIndex(targetAppIndex)
+                },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .systemBarsPadding()
+                    .padding(top = 68.dp, bottom = 56.dp),
+            )
         }
 
         SnackbarHost(
@@ -99,20 +125,6 @@ fun LauncherRoot(
 }
 
 @Composable
-private fun ScreenSwitch(
-    state: LauncherUiState,
-    viewModel: LauncherViewModel,
-    onOpenAppActions: (AppEntry) -> Unit,
-) {
-    ScreenContent(
-        screen = state.screen,
-        state = state,
-        viewModel = viewModel,
-        onOpenAppActions = onOpenAppActions,
-    )
-}
-
-@Composable
 private fun ScreenContent(
     screen: LauncherScreen,
     state: LauncherUiState,
@@ -126,13 +138,6 @@ private fun ScreenContent(
             getIconBitmap = { viewModel.getAppIconBitmap(it) },
             onLaunchApp = { viewModel.launchApp(it) },
             onOpenAppActions = onOpenAppActions,
-            onOpenDrawerAtIndex = { idx ->
-                viewModel.navigateTo(
-                    screen = LauncherScreen.DRAWER,
-                    focusSearch = false,
-                    drawerScrollTarget = idx,
-                )
-            },
             onOpenDrawer = { viewModel.navigateTo(LauncherScreen.DRAWER, focusSearch = false) },
             onOpenSearch = { viewModel.navigateTo(LauncherScreen.DRAWER, focusSearch = true) },
             onOpenSettings = { viewModel.navigateTo(LauncherScreen.SETTINGS) },

@@ -53,6 +53,13 @@ data class IndexEntry(
 )
 
 @Serializable
+data class AppSection(
+    val letter: String,
+    @SerialName("start_index") val startIndex: Int,
+    val apps: List<AppEntry> = emptyList(),
+)
+
+@Serializable
 enum class ThemeMode {
     @SerialName("amoled") AMOLED,
     @SerialName("dark_grey") DARK_GREY,
@@ -95,6 +102,9 @@ data class HomeConfig(
     @SerialName("show_drawer_hint") val showDrawerHint: Boolean = true,
     @SerialName("use_24_hour_clock") val use24HourClock: Boolean = true,
     @SerialName("max_favourites") val maxFavourites: Int = 12,
+    @SerialName("thumb_zone_align") val thumbZoneAlign: Boolean = true,
+    @SerialName("show_notification_previews") val showNotificationPreviews: Boolean = true,
+    @SerialName("oled_burnin_shift") val oledBurninShift: Boolean = true,
 )
 
 @Serializable
@@ -110,12 +120,15 @@ data class AppsConfig(
     @SerialName("show_icons") val showIcons: Boolean = false,
     @SerialName("icon_shape") val iconShape: IconShape = IconShape.ORIGINAL,
     @SerialName("icon_pack_package") val iconPackPackage: String = "",
+    @SerialName("monochrome_icons") val monochromeIcons: Boolean = false,
     val sort: SortMode = SortMode.ALPHABETICAL,
     @SerialName("show_recent_apps") val showRecentApps: Boolean = true,
     @SerialName("show_recent_searches") val showRecentSearches: Boolean = true,
     @SerialName("show_alphabet_rail") val showAlphabetRail: Boolean = true,
+    @SerialName("show_section_headers") val showSectionHeaders: Boolean = true,
     @SerialName("show_favourite_indicator") val showFavouriteIndicator: Boolean = true,
     @SerialName("auto_open_keyboard") val autoOpenKeyboard: Boolean = false,
+    @SerialName("auto_launch_single_match") val autoLaunchSingleMatch: Boolean = false,
 )
 
 @Serializable
@@ -227,4 +240,14 @@ data class FocusEvaluation(
     val reason: String = "",
     @SerialName("remaining_seconds") val remainingSeconds: Long = 0L,
     @SerialName("should_hide_distracting") val shouldHideDistracting: Boolean = false,
+)
+
+@Serializable
+data class LauncherBackupSnapshot(
+    @SerialName("backup_version") val backupVersion: Int = 1,
+    val config: LauncherConfig = LauncherConfig(),
+    val favourites: List<String> = emptyList(),
+    @SerialName("hidden_packages") val hiddenPackages: Set<String> = emptySet(),
+    @SerialName("label_overrides") val labelOverrides: Map<String, String> = emptyMap(),
+    @SerialName("recent_searches") val recentSearches: List<String> = emptyList(),
 )

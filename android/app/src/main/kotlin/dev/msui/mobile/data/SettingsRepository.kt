@@ -1,6 +1,7 @@
 package dev.msui.mobile.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -8,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.msui.mobile.core.ConfigValidationResult
 import dev.msui.mobile.core.FocusSession
+import dev.msui.mobile.core.LauncherBackupSnapshot
 import dev.msui.mobile.core.LauncherConfig
 import dev.msui.mobile.core.NativeCore
 import kotlinx.coroutines.flow.Flow
@@ -114,6 +116,45 @@ class SettingsRepository(private val context: Context) {
     suspend fun exportConfigJson(): String {
         val current = state.first().config
         return json.encodeToString(current)
+    }
+
+    suspend fun exportFullBackupJson(): String {
+        val current = state.first()
+        val snapshot = LauncherBackupSnapshot(
+            backupVersion = 1,
+            config = current.config,
+            favourites = current.favourites,
+            hiddenPackages = current.hiddenPackages,
+            labelOverrides = current.labelOverrides,
+            recentSearches = current.recentSearches,
+        )
+        return json.encodeToString(snapshot)
+    }
+
+    suspend fun restoreFullBackup(snapshot: LauncherBackupSnapshot) {
+        saveConfig(snapshot.config)
+        saveFavourites(snapshot.favourites)
+        saveHiddenPackages(snapshot.hiddenPackages)
+        saveLabelOverrides(snapshot.labelOverrides)
+        saveRecentSearches(snapshot.recentSearches)
+    }
+
+    fun writeTextToUri(uri: Uri, content: String): Boolean {
+        return runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: return false
+            true
+        }.getOrDefault(false)
+    }
+
+    fun readTextFromUri(uri: Uri): String? {
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                it.readText()
+            }
+        }.getOrNull()
     }
 
     suspend fun resetConfigToDefaults() {

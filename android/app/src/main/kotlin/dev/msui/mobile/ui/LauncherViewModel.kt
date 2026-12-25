@@ -2,24 +2,30 @@ package dev.msui.mobile.ui
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.content.pm.ShortcutInfo
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.msui.mobile.MsuiApplication
 import dev.msui.mobile.core.AppEntry
+import dev.msui.mobile.core.AppSection
 import dev.msui.mobile.core.ConfigValidationResult
 import dev.msui.mobile.core.FocusEvaluation
 import dev.msui.mobile.core.FocusSession
 import dev.msui.mobile.core.GestureAction
 import dev.msui.mobile.core.IndexEntry
+import dev.msui.mobile.core.LauncherBackupSnapshot
 import dev.msui.mobile.core.LauncherConfig
 import dev.msui.mobile.core.NativeCore
 import dev.msui.mobile.core.SearchResult
+import dev.msui.mobile.core.SortMode
 import dev.msui.mobile.core.ThemeMode
 import dev.msui.mobile.core.UsageSummary
 import dev.msui.mobile.data.IconPackInfo
 import dev.msui.mobile.data.LauncherPersistedState
+import dev.msui.mobile.system.MsuiNotificationListener
+import dev.msui.mobile.system.PackageNotificationSummary
 import dev.msui.mobile.system.SystemActions
 import dev.msui.mobile.ui.theme.presetThemeConfig
 import dev.msui.mobile.wellbeing.WellbeingController
@@ -47,6 +53,7 @@ data class LauncherUiState(
     val allApps: List<AppEntry> = emptyList(),
     val favouriteApps: List<AppEntry> = emptyList(),
     val drawerApps: List<AppEntry> = emptyList(),
+    val drawerSections: List<AppSection> = emptyList(),
     val recentApps: List<AppEntry> = emptyList(),
     val alphabetIndex: List<IndexEntry> = emptyList(),
     val searchQuery: String = "",
@@ -56,15 +63,20 @@ data class LauncherUiState(
     val showHiddenInDrawer: Boolean = false,
     val autoFocusSearch: Boolean = false,
     val availableIconPacks: List<IconPackInfo> = emptyList(),
+    val notifications: Map<String, PackageNotificationSummary> = emptyMap(),
+    val isNotificationAccessEnabled: Boolean = false,
     val clockText: String = "",
     val dateText: String = "",
     val greetingText: String = "",
+    val clockOffsetXDp: Float = 0f,
+    val clockOffsetYDp: Float = 0f,
     val focusEvaluation: FocusEvaluation = FocusEvaluation(),
     val hasUsageAccess: Boolean = false,
     val dailyUsage: UsageSummary = UsageSummary(),
     val weeklyUsage: UsageSummary = UsageSummary(),
     val isScreenLockAdminActive: Boolean = false,
     val pendingConfigValidation: ConfigValidationResult? = null,
+    val pendingBackupSnapshot: LauncherBackupSnapshot? = null,
     val statusMessage: String? = null,
     val rustCoreVersion: String = "",
 )
@@ -87,12 +99,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 rustCoreVersion = coreVersion,
                 hasUsageAccess = usageRepo.hasUsageAccess(),
                 isScreenLockAdminActive = SystemActions.isScreenLockAdminActive(app),
+                isNotificationAccessEnabled = SystemActions.isNotificationListenerEnabled(app),
             )
         }
         refreshClock()
 
         appRepo.onPackagesChanged = {
             refreshInstalledApps()
+        }
+
+        viewModelScope.launch {
+            MsuiNotificationListener.notifications.collect { map ->
+                _uiState.update { it.copy(notifications = map) }
+            }
         }
 
         viewModelScope.launch {
@@ -117,6 +136,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 hasUsageAccess = usageRepo.hasUsageAccess(),
                 isScreenLockAdminActive = SystemActions.isScreenLockAdminActive(app),
+                isNotificationAccessEnabled = SystemActions.isNotificationListenerEnabled(app),
             )
         }
         recomputeDerivedLists()
@@ -134,6 +154,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clockStr = SimpleDateFormat(timePattern, Locale.getDefault()).format(Date(nowMs))
         val dateStr = SimpleDateFormat(datePattern, Locale.getDefault()).format(Date(nowMs))
         val hour = cal.get(Calendar.HOUR_OF_DAY)
+        val minute = cal.get(Calendar.MINUTE)
         val greeting = runCatching { NativeCore.formatGreeting(hour, config.userName) }
             .getOrDefault("")
         val focusEval = WellbeingController.evaluateNow(
@@ -142,11 +163,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             nowMs = nowMs,
         )
 
+        // Subtle deterministic OLED burn-in drift (max ±2dp, zero extra timers)
+        val shiftX = if (config.home.oledBurninShift) ((minute % 5) - 2).toFloat() else 0f
+        val shiftY = if (config.home.oledBurninShift) (((minute / 5) % 5) - 2).toFloat() else 0f
+
         _uiState.update {
             it.copy(
                 clockText = clockStr,
                 dateText = dateStr,
                 greetingText = greeting,
+                clockOffsetXDp = shiftX,
+                clockOffsetYDp = shiftY,
                 focusEvaluation = focusEval,
             )
         }
@@ -199,6 +226,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
 
             val index = launcherRepo.buildAlphabeticalIndex(drawer)
+            val sections = if (config.apps.sort == SortMode.ALPHABETICAL && config.apps.showSectionHeaders) {
+                launcherRepo.groupByInitial(drawer)
+            } else {
+                emptyList()
+            }
+
             val recent = appsWithUsage
                 .filter { it.enabled && it.lastUsedMs > 0L && it.packageName !in persisted.hiddenPackages }
                 .sortedByDescending { it.lastUsedMs }
@@ -208,10 +241,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     if (!override.isNullOrEmpty()) entry.copy(label = override) else entry
                 }
 
-            val searchResults = if (state.searchQuery.isNotBlank()) {
+            val query = state.searchQuery
+            val searchResults = if (query.isNotBlank()) {
                 launcherRepo.search(
                     apps = appsWithUsage,
-                    query = state.searchQuery,
+                    query = query,
                     favourites = persisted.favourites,
                     hiddenPackages = persisted.hiddenPackages,
                     labelOverrides = persisted.labelOverrides,
@@ -225,10 +259,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     favouriteApps = favs,
                     drawerApps = drawer,
+                    drawerSections = sections,
                     alphabetIndex = index,
                     recentApps = recent,
                     searchResults = searchResults,
                 )
+            }
+
+            if (
+                config.apps.autoLaunchSingleMatch &&
+                state.screen == LauncherScreen.DRAWER &&
+                query.trim().length >= 2 &&
+                state.mathResult.isEmpty() &&
+                searchResults.size == 1
+            ) {
+                val solo = searchResults.first().app
+                viewModelScope.launch(Dispatchers.Main) {
+                    launchApp(solo)
+                }
             }
         }
     }
@@ -255,6 +303,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         if (screen == LauncherScreen.DRAWER && _uiState.value.searchQuery.isNotBlank()) {
             recomputeDerivedLists()
+        }
+    }
+
+    /**
+     * Used by the persistent root A–Z wave rail so dragging directly from Home
+     * smoothly switches to the Drawer without interrupting the touch stream.
+     */
+    fun scrubToDrawerIndex(appIndex: Int) {
+        _uiState.update { current ->
+            if (current.screen != LauncherScreen.DRAWER) {
+                current.copy(
+                    screen = LauncherScreen.DRAWER,
+                    autoFocusSearch = false,
+                    searchQuery = "",
+                    mathResult = "",
+                    drawerScrollTarget = appIndex,
+                )
+            } else {
+                current.copy(drawerScrollTarget = appIndex)
+            }
         }
     }
 
@@ -349,7 +417,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 settingsRepo.saveRecentSearches(updated)
             }
         }
-        _uiState.update { it.copy(searchQuery = "", screen = LauncherScreen.HOME) }
+        _uiState.update { it.copy(searchQuery = "", mathResult = "", screen = LauncherScreen.HOME) }
     }
 
     fun toggleFavourite(packageName: String) {
@@ -445,32 +513,91 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /**
+     * Validates either a full `LauncherBackupSnapshot` JSON (config + favourites + hidden +
+     * renames) or a plain `LauncherConfig` JSON via Rust before presenting confirmation.
+     */
     fun validateConfigImport(rawJson: String) {
-        val result = settingsRepo.validateConfigJson(rawJson)
-        _uiState.update { it.copy(pendingConfigValidation = result) }
-    }
+        val fullBackup = runCatching {
+            settingsRepo.json.decodeFromString<LauncherBackupSnapshot>(rawJson)
+        }.getOrNull()?.takeIf { rawJson.contains("\"backup_version\"") }
 
-    fun confirmPendingConfigImport() {
-        val normalized = _uiState.value.pendingConfigValidation
-            ?.takeIf { it.valid }
-            ?.normalizedJson
-            ?: return
-        viewModelScope.launch {
-            settingsRepo.importValidatedConfig(normalized)
+        if (fullBackup != null) {
+            val configJson = settingsRepo.json.encodeToString(LauncherConfig.serializer(), fullBackup.config)
+            val result = settingsRepo.validateConfigJson(configJson)
             _uiState.update {
                 it.copy(
-                    pendingConfigValidation = null,
-                    statusMessage = "Configuration imported.",
+                    pendingConfigValidation = result,
+                    pendingBackupSnapshot = if (result.valid) fullBackup else null,
+                )
+            }
+        } else {
+            val result = settingsRepo.validateConfigJson(rawJson)
+            _uiState.update {
+                it.copy(
+                    pendingConfigValidation = result,
+                    pendingBackupSnapshot = null,
                 )
             }
         }
     }
 
+    fun confirmPendingConfigImport() {
+        val backup = _uiState.value.pendingBackupSnapshot
+        val normalized = _uiState.value.pendingConfigValidation
+            ?.takeIf { it.valid }
+            ?.normalizedJson
+            ?: return
+        viewModelScope.launch {
+            if (backup != null) {
+                val validatedConfig = settingsRepo.json.decodeFromString<LauncherConfig>(normalized)
+                settingsRepo.restoreFullBackup(backup.copy(config = validatedConfig))
+                _uiState.update {
+                    it.copy(
+                        pendingConfigValidation = null,
+                        pendingBackupSnapshot = null,
+                        statusMessage = "Full backup restored.",
+                    )
+                }
+            } else {
+                settingsRepo.importValidatedConfig(normalized)
+                _uiState.update {
+                    it.copy(
+                        pendingConfigValidation = null,
+                        pendingBackupSnapshot = null,
+                        statusMessage = "Configuration imported.",
+                    )
+                }
+            }
+        }
+    }
+
     fun dismissPendingConfigImport() {
-        _uiState.update { it.copy(pendingConfigValidation = null) }
+        _uiState.update {
+            it.copy(pendingConfigValidation = null, pendingBackupSnapshot = null)
+        }
     }
 
     suspend fun exportConfigJson(): String = settingsRepo.exportConfigJson()
+
+    fun saveBackupToUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val payload = settingsRepo.exportFullBackupJson()
+            val ok = settingsRepo.writeTextToUri(uri, payload)
+            showStatus(if (ok) "Backup saved." else "Failed to write backup file.")
+        }
+    }
+
+    fun loadBackupFromUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val text = settingsRepo.readTextFromUri(uri)
+            if (text.isNullOrBlank()) {
+                showStatus("Could not read selected file.")
+            } else {
+                validateConfigImport(text)
+            }
+        }
+    }
 
     fun resetConfigToDefaults() {
         viewModelScope.launch {
