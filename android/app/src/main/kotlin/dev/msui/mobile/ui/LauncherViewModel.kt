@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.msui.mobile.MsuiApplication
 import dev.msui.mobile.core.AppEntry
+import dev.msui.mobile.core.AppFolder
 import dev.msui.mobile.core.AppSection
 import dev.msui.mobile.core.ConfigValidationResult
 import dev.msui.mobile.core.FocusEvaluation
@@ -24,6 +25,8 @@ import dev.msui.mobile.core.ThemeMode
 import dev.msui.mobile.core.UsageSummary
 import dev.msui.mobile.data.IconPackInfo
 import dev.msui.mobile.data.LauncherPersistedState
+import dev.msui.mobile.system.MediaPlaybackSnapshot
+import dev.msui.mobile.system.MediaSessionTracker
 import dev.msui.mobile.system.MsuiNotificationListener
 import dev.msui.mobile.system.PackageNotificationSummary
 import dev.msui.mobile.system.SystemActions
@@ -64,6 +67,8 @@ data class LauncherUiState(
     val autoFocusSearch: Boolean = false,
     val availableIconPacks: List<IconPackInfo> = emptyList(),
     val notifications: Map<String, PackageNotificationSummary> = emptyMap(),
+    val media: MediaPlaybackSnapshot? = null,
+    val expandedFolderId: String? = null,
     val isNotificationAccessEnabled: Boolean = false,
     val clockText: String = "",
     val dateText: String = "",
@@ -111,6 +116,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             MsuiNotificationListener.notifications.collect { map ->
                 _uiState.update { it.copy(notifications = map) }
+            }
+        }
+
+        viewModelScope.launch {
+            MediaSessionTracker.media.collect { snapshot ->
+                _uiState.update { it.copy(media = snapshot) }
             }
         }
 
@@ -431,6 +442,51 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showStatus("Added to favourites")
             }
             settingsRepo.saveFavourites(current)
+        }
+    }
+
+    fun toggleFolderExpanded(folderId: String) {
+        _uiState.update {
+            it.copy(expandedFolderId = if (it.expandedFolderId == folderId) null else folderId)
+        }
+    }
+
+    fun createFolder(name: String, initialPackage: String? = null) {
+        val trimmed = name.trim().take(24)
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val current = _uiState.value.persisted.folders.toMutableList()
+            val id = "f_${System.currentTimeMillis()}"
+            val packages = if (initialPackage != null) listOf(initialPackage) else emptyList()
+            current.add(AppFolder(id = id, name = trimmed, packages = packages))
+            settingsRepo.saveFolders(current)
+            showStatus("Created folder \"$trimmed\"")
+        }
+    }
+
+    fun deleteFolder(folderId: String) {
+        viewModelScope.launch {
+            val updated = _uiState.value.persisted.folders.filterNot { it.id == folderId }
+            settingsRepo.saveFolders(updated)
+            _uiState.update {
+                if (it.expandedFolderId == folderId) it.copy(expandedFolderId = null) else it
+            }
+            showStatus("Folder removed")
+        }
+    }
+
+    fun togglePackageInFolder(folderId: String, packageName: String) {
+        viewModelScope.launch {
+            val updated = _uiState.value.persisted.folders.map { folder ->
+                if (folder.id != folderId) {
+                    folder
+                } else {
+                    val list = folder.packages.toMutableList()
+                    if (packageName in list) list.remove(packageName) else list.add(packageName)
+                    folder.copy(packages = list)
+                }
+            }
+            settingsRepo.saveFolders(updated)
         }
     }
 

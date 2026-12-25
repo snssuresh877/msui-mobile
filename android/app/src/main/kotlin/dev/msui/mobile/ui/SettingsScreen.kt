@@ -74,6 +74,7 @@ fun SettingsScreen(
     }
     var showResetConfirm by remember { mutableStateOf(false) }
     var nameDraft by remember(config.userName) { mutableStateOf(config.userName) }
+    var folderDraft by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -309,6 +310,46 @@ fun SettingsScreen(
                 viewModel.updateConfig { it.copy(apps = it.apps.copy(sort = sort)) }
             },
         )
+
+        SectionHeader("Folders (inline on Home)")
+        OutlinedTextField(
+            value = folderDraft,
+            onValueChange = { folderDraft = it },
+            singleLine = true,
+            label = { Text("Create folder (e.g. Finance, Work)") },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            trailingIcon = {
+                TextButton(
+                    onClick = {
+                        if (folderDraft.isNotBlank()) {
+                            viewModel.createFolder(folderDraft)
+                            folderDraft = ""
+                        }
+                    },
+                ) {
+                    Text("Add", color = tokens.accent)
+                }
+            },
+        )
+        state.persisted.folders.forEach { folder ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "${folder.name} (${folder.packages.size})",
+                    color = tokens.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { viewModel.deleteFolder(folder.id) }) {
+                    Text("Remove", color = tokens.textSecondary)
+                }
+            }
+        }
 
         if (state.persisted.favourites.isNotEmpty()) {
             SectionHeader("Favourites order")

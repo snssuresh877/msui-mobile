@@ -243,6 +243,13 @@ data class FocusEvaluation(
 )
 
 @Serializable
+data class AppFolder(
+    val id: String,
+    val name: String,
+    val packages: List<String> = emptyList(),
+)
+
+@Serializable
 data class LauncherBackupSnapshot(
     @SerialName("backup_version") val backupVersion: Int = 1,
     val config: LauncherConfig = LauncherConfig(),
@@ -250,4 +257,5 @@ data class LauncherBackupSnapshot(
     @SerialName("hidden_packages") val hiddenPackages: Set<String> = emptySet(),
     @SerialName("label_overrides") val labelOverrides: Map<String, String> = emptyMap(),
     @SerialName("recent_searches") val recentSearches: List<String> = emptyList(),
+    val folders: List<AppFolder> = emptyList(),
 )

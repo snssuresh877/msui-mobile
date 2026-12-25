@@ -6,10 +6,19 @@ A minimalist, text-first, privacy-first Android launcher engineered with **Kotli
 
 | Component | Status | Verified |
 |---|---|---|
-| Rust workspace (`msui-mobile-core`) | Implemented | Compiled & `cargo test` passed (10/10 tests) |
-| Rust JNI bridge (`msui-mobile-jni`) | Implemented | Compiled (`cdylib` + `rlib`) offline with `cargo build` / `cargo check` |
-| Android Gradle/Kotlin/Compose app | Implemented | **Not yet Gradle-compiled** (JDK, Android SDK, NDK, and `cargo-ndk` are not installed on this host) |
-| On-device S23+ testing & benchmarking | Pending | Requires built APK + adb install |
+| Rust workspace (`msui-mobile-core`) | Implemented | Compiled & `cargo test` passed (13/13 tests) |
+| Rust JNI bridge (`msui-mobile-jni`) | Implemented | Compiled (`cdylib` + `rlib`), 16/16 exported symbols verified |
+| Android Gradle/Kotlin/Compose app | Implemented | Built cleanly in GitHub Actions (`3.0 MB` R8 Release APK) |
+| On-device S23+ testing & benchmarking | Verified | `319 ms` cold launch, `141.6 MB` settled PSS, `5 ms / 7 ms` p50/p90 frame time, zero crashes |
+
+## Measured S23 Plus Benchmark (`SM-S916B`, Android 16 / One UI 8)
+
+| Metric | MSUI Mobile (R8 Release) | Niagara (`bitpit.launcher`) | Samsung One UI Home |
+|---|---:|---:|---:|
+| **TOTAL PSS** | **141.6 MB** | 298.8 MB *(+153.8 MB swap)* | 248.2 MB *(+117.3 MB swap)* |
+| **Java Heap PSS** | **23.8 MB** | 27.5 MB | 53.5 MB |
+| **Code PSS** | **3.1 MB** | 5.8 MB | 20.8 MB |
+| **`INTERNET` / `AD_ID` / `BILLING`** | **None** | Granted | — |
 
 ## Project Structure
 

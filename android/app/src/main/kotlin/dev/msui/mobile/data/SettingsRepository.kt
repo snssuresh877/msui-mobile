@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import dev.msui.mobile.core.AppFolder
 import dev.msui.mobile.core.ConfigValidationResult
 import dev.msui.mobile.core.FocusSession
 import dev.msui.mobile.core.LauncherBackupSnapshot
@@ -28,6 +29,7 @@ data class LauncherPersistedState(
     val recentSearches: List<String> = emptyList(),
     val launchCounts: Map<String, Int> = emptyMap(),
     val lastUsedMs: Map<String, Long> = emptyMap(),
+    val folders: List<AppFolder> = emptyList(),
     val manualFocusSession: FocusSession? = null,
 )
 
@@ -51,6 +53,7 @@ class SettingsRepository(private val context: Context) {
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches_json")
         val LAUNCH_COUNTS = stringPreferencesKey("launch_counts_json")
         val LAST_USED = stringPreferencesKey("last_used_json")
+        val FOLDERS = stringPreferencesKey("folders_json")
         val FOCUS_SESSION = stringPreferencesKey("focus_session_json")
     }
 
@@ -76,6 +79,9 @@ class SettingsRepository(private val context: Context) {
         val lastUsed = prefs[Keys.LAST_USED]
             ?.let { runCatching { json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }
             ?: emptyMap()
+        val folders = prefs[Keys.FOLDERS]
+            ?.let { runCatching { json.decodeFromString<List<AppFolder>>(it) }.getOrNull() }
+            ?: emptyList()
         val focusSession = prefs[Keys.FOCUS_SESSION]
             ?.takeIf { it.isNotBlank() }
             ?.let { runCatching { json.decodeFromString<FocusSession>(it) }.getOrNull() }
@@ -88,6 +94,7 @@ class SettingsRepository(private val context: Context) {
             recentSearches = recentSearches,
             launchCounts = launchCounts,
             lastUsedMs = lastUsed,
+            folders = folders,
             manualFocusSession = focusSession,
         )
     }
@@ -127,6 +134,7 @@ class SettingsRepository(private val context: Context) {
             hiddenPackages = current.hiddenPackages,
             labelOverrides = current.labelOverrides,
             recentSearches = current.recentSearches,
+            folders = current.folders,
         )
         return json.encodeToString(snapshot)
     }
@@ -137,6 +145,11 @@ class SettingsRepository(private val context: Context) {
         saveHiddenPackages(snapshot.hiddenPackages)
         saveLabelOverrides(snapshot.labelOverrides)
         saveRecentSearches(snapshot.recentSearches)
+        saveFolders(snapshot.folders)
+    }
+
+    suspend fun saveFolders(folders: List<AppFolder>) {
+        context.msuiDataStore.edit { it[Keys.FOLDERS] = json.encodeToString(folders) }
     }
 
     fun writeTextToUri(uri: Uri, content: String): Boolean {

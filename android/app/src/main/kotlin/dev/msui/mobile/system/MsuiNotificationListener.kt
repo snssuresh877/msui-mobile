@@ -1,6 +1,7 @@
 package dev.msui.mobile.system
 
 import android.app.Notification
+import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,10 +26,12 @@ data class PackageNotificationSummary(
 class MsuiNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
+        MediaSessionTracker.start(this, ComponentName(this, MsuiNotificationListener::class.java))
         rebuild()
     }
 
     override fun onListenerDisconnected() {
+        MediaSessionTracker.stop()
         _notifications.value = emptyMap()
     }
 

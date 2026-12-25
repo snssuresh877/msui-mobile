@@ -24,12 +24,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.msui.mobile.core.AppEntry
+import dev.msui.mobile.core.AppFolder
 import dev.msui.mobile.ui.theme.LocalMsuiTokens
 
 @Composable
 fun AppActionDialog(
     app: AppEntry,
     shortcuts: List<ShortcutInfo>,
+    folders: List<AppFolder>,
     isFavourite: Boolean,
     isHidden: Boolean,
     isUserInstalled: Boolean,
@@ -37,6 +39,8 @@ fun AppActionDialog(
     onLaunch: () -> Unit,
     onLaunchShortcut: (ShortcutInfo) -> Unit,
     onToggleFavourite: () -> Unit,
+    onToggleFolder: (String) -> Unit,
+    onCreateFolderWithApp: (String) -> Unit,
     onRename: (String) -> Unit,
     onToggleHidden: () -> Unit,
     onOpenInfo: () -> Unit,
@@ -45,9 +49,59 @@ fun AppActionDialog(
     val tokens = LocalMsuiTokens.current
     var renaming by remember(app.instanceKey) { mutableStateOf(false) }
     var renameText by remember(app.instanceKey, app.label) { mutableStateOf(app.label) }
+    var showingFolders by remember(app.instanceKey) { mutableStateOf(false) }
+    var newFolderName by remember(app.instanceKey) { mutableStateOf("") }
 
     if (renaming) {
+        if (showingFolders) {
         AlertDialog(
+            onDismissRequest = { showingFolders = false },
+            containerColor = tokens.surface,
+            title = { Text("Folders", color = tokens.textPrimary) },
+            text = {
+                Column {
+                    folders.forEach { folder ->
+                        val inside = app.packageName in folder.packages
+                        ActionRow(
+                            label = if (inside) "● ${folder.name}" else "○ ${folder.name}",
+                            isAccent = inside,
+                        ) {
+                            onToggleFolder(folder.id)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it },
+                        singleLine = true,
+                        label = { Text("New folder name") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (newFolderName.isNotBlank()) {
+                            onCreateFolderWithApp(newFolderName)
+                            newFolderName = ""
+                        }
+                        showingFolders = false
+                    },
+                ) {
+                    Text(if (newFolderName.isNotBlank()) "Create & Add" else "Done", color = tokens.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showingFolders = false }) {
+                    Text("Close", color = tokens.textSecondary)
+                }
+            },
+        )
+        return
+    }
+
+    AlertDialog(
             onDismissRequest = { renaming = false },
             containerColor = tokens.surface,
             title = { Text("Rename label", color = tokens.textPrimary) },
@@ -82,6 +136,54 @@ fun AppActionDialog(
             dismissButton = {
                 TextButton(onClick = { renaming = false }) {
                     Text("Cancel", color = tokens.textSecondary)
+                }
+            },
+        )
+        return
+    }
+
+    if (showingFolders) {
+        AlertDialog(
+            onDismissRequest = { showingFolders = false },
+            containerColor = tokens.surface,
+            title = { Text("Folders", color = tokens.textPrimary) },
+            text = {
+                Column {
+                    folders.forEach { folder ->
+                        val inside = app.packageName in folder.packages
+                        ActionRow(
+                            label = if (inside) "● ${folder.name}" else "○ ${folder.name}",
+                            isAccent = inside,
+                        ) {
+                            onToggleFolder(folder.id)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it },
+                        singleLine = true,
+                        label = { Text("New folder name") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (newFolderName.isNotBlank()) {
+                            onCreateFolderWithApp(newFolderName)
+                            newFolderName = ""
+                        }
+                        showingFolders = false
+                    },
+                ) {
+                    Text(if (newFolderName.isNotBlank()) "Create & Add" else "Done", color = tokens.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showingFolders = false }) {
+                    Text("Close", color = tokens.textSecondary)
                 }
             },
         )
@@ -128,6 +230,10 @@ fun AppActionDialog(
                 ActionRow(if (isFavourite) "Remove from favourites" else "Add to favourites") {
                     onToggleFavourite()
                     onDismiss()
+                }
+                HorizontalDivider(color = tokens.divider)
+                ActionRow("Add / remove folder") {
+                    showingFolders = true
                 }
                 HorizontalDivider(color = tokens.divider)
                 ActionRow("Rename displayed label") {

@@ -23,6 +23,18 @@ android {
         }
     }
 
+    signingConfigs {
+        val ksPath = System.getenv("RELEASE_KEYSTORE_PATH")
+        if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+            create("persistentRelease") {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -35,9 +47,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Allows sideloading/benchmarking R8 release APKs from CI before a dedicated
-            // release keystore is configured. Pass -PciSignRelease=true only for local testing.
-            if (project.findProperty("ciSignRelease") == "true") {
+            // Uses persistent release keystore when configured in CI Secrets;
+            // falls back to -PciSignRelease=true debug key for local testing.
+            val persistent = signingConfigs.findByName("persistentRelease")
+            if (persistent != null) {
+                signingConfig = persistent
+            } else if (project.findProperty("ciSignRelease") == "true") {
                 signingConfig = signingConfigs.getByName("debug")
             }
         }

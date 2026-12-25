@@ -58,6 +58,7 @@ import dev.msui.mobile.core.HomeLayout
 import dev.msui.mobile.core.SortMode
 import dev.msui.mobile.system.DetectedGesture
 import dev.msui.mobile.system.GestureEngine
+import dev.msui.mobile.system.MediaSessionTracker
 import dev.msui.mobile.system.SystemActions
 import dev.msui.mobile.ui.theme.LocalMsuiTokens
 
@@ -68,6 +69,7 @@ fun HomeScreen(
     getIconBitmap: (AppEntry) -> ImageBitmap?,
     onLaunchApp: (AppEntry) -> Unit,
     onOpenAppActions: (AppEntry) -> Unit,
+    onToggleFolder: (String) -> Unit,
     onOpenDrawer: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -229,6 +231,62 @@ fun HomeScreen(
                         .clickable(role = Role.Button, onClick = onOpenWellbeing),
                 )
             }
+
+            state.media?.let { media ->
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "♪ ${media.title}",
+                            color = tokens.textPrimary,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (media.artist.isNotEmpty()) {
+                            Text(
+                                text = media.artist,
+                                color = tokens.textSecondary,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Text(
+                        text = "‹",
+                        color = tokens.textSecondary,
+                        fontSize = 20.sp,
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { MediaSessionTracker.skipPrevious() }
+                            .semantics { contentDescription = "Previous track" }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                    Text(
+                        text = if (media.isPlaying) "||" else "▶",
+                        color = tokens.accent,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { MediaSessionTracker.togglePlayPause() }
+                            .semantics { contentDescription = if (media.isPlaying) "Pause" else "Play" }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                    Text(
+                        text = "›",
+                        color = tokens.textSecondary,
+                        fontSize = 20.sp,
+                        modifier = Modifier
+                            .clickable(role = Role.Button) { MediaSessionTracker.skipNext() }
+                            .semantics { contentDescription = "Next track" }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+            }
         }
 
         if (home.thumbZoneAlign) {
@@ -245,7 +303,7 @@ fun HomeScreen(
             horizontalAlignment = alignment,
             verticalArrangement = Arrangement.spacedBy(tokens.appSpacing),
         ) {
-            if (state.favouriteApps.isEmpty()) {
+            if (state.favouriteApps.isEmpty() && state.persisted.folders.isEmpty()) {
                 Text(
                     text = "No favourites yet.",
                     color = tokens.textSecondary,
@@ -266,6 +324,82 @@ fun HomeScreen(
                         .padding(vertical = 8.dp),
                 )
             } else {
+                // Inline expandable folders (keep Home calm & compact)
+                state.persisted.folders.forEach { folder ->
+                    val expanded = state.expandedFolderId == folder.id
+                    val appsByPkg = remember(state.allApps, state.persisted.labelOverrides) {
+                        state.allApps.associateBy { it.packageName }
+                    }
+                    val folderApps = folder.packages.mapNotNull { pkg ->
+                        val base = appsByPkg[pkg] ?: return@mapNotNull null
+                        val ov = state.persisted.labelOverrides[pkg]?.trim()
+                        if (!ov.isNullOrEmpty()) base.copy(label = ov) else base
+                    }
+                    Column(horizontalAlignment = alignment) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clickable(role = Role.Button) { onToggleFolder(folder.id) }
+                                .semantics {
+                                    contentDescription = "Folder ${folder.name}, ${folderApps.size} apps. Tap to ${if (expanded) "collapse" else "expand"}."
+                                }
+                                .padding(vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = if (expanded) "▾ " else "▸ ",
+                                color = tokens.accent,
+                                fontSize = (tokens.favouriteTextSize.value - 4f).coerceAtLeast(14f).sp,
+                            )
+                            Text(
+                                text = folder.name,
+                                color = tokens.textPrimary,
+                                fontSize = tokens.favouriteTextSize,
+                                fontWeight = FontWeight.Normal,
+                            )
+                            if (!expanded && folderApps.isNotEmpty()) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = folderApps.size.toString(),
+                                    color = tokens.textSecondary,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                        if (expanded) {
+                            Column(
+                                horizontalAlignment = alignment,
+                                verticalArrangement = Arrangement.spacedBy((tokens.appSpacing.value * 0.65f).dp),
+                                modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 6.dp),
+                            ) {
+                                if (folderApps.isEmpty()) {
+                                    Text(
+                                        text = "Empty folder — add apps via swipe right or long-press.",
+                                        color = tokens.textSecondary,
+                                        fontSize = 12.sp,
+                                    )
+                                } else {
+                                    folderApps.forEach { app ->
+                                        Text(
+                                            text = app.label,
+                                            color = tokens.textPrimary,
+                                            fontSize = tokens.baseTextSize,
+                                            modifier = Modifier
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                                        onLaunchApp(app)
+                                                    },
+                                                    onLongClick = { onOpenAppActions(app) },
+                                                )
+                                                .padding(vertical = 3.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 state.favouriteApps.forEach { app ->
                     val notif = if (home.showNotificationPreviews && state.isNotificationAccessEnabled) {
                         state.notifications[app.packageName]
